@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Renewable Energy Interactive Map</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Arial', sans-serif;
+            background: #f0f0f0;
+            overflow: hidden;
+        }
+        
+        .container {
+            width: 100%;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+        
+        .image-wrapper {
+            width: 90%;
+            height: 90%;
+            position: relative;
+            overflow: hidden;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+        }
+        
+        #mainImage {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            transition: transform 0.8s ease-in-out;
+            transform-origin: center center;
+        }
+        
+        .scroll-indicator {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+            font-size: 14px;
+            color: rgba(0, 0, 0, 0.6);
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        .scroll-indicator.hidden {
+            display: none;
+        }
+        
+        .button-info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 15px 25px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            z-index: 20;
+            min-width: 200px;
+            transition: opacity 0.3s ease;
+        }
+        
+        .button-info.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+        
+        .nav-controls {
+            position: absolute;
+            bottom: 40px;
+            right: 20px;
+            display: flex;
+            gap: 10px;
+            z-index: 20;
+        }
+        
+        button {
+            padding: 10px 20px;
+            background: rgba(0, 102, 204, 0.8);
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.3s ease;
+        }
+        
+        button:hover {
+            background: rgba(0, 102, 204, 1);
+        }
+        
+        .progress-indicator {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 10px 15px;
+            border-radius: 5px;
+            font-size: 14px;
+            z-index: 20;
+        }
+
+        .tooltip {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 10px 15px;
+            border-radius: 5px;
+            font-size: 12px;
+            color: #333;
+            pointer-events: none;
+            z-index: 30;
+            border: 2px solid #0066cc;
+            max-width: 200px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="image-wrapper" id="imageWrapper">
+            <img id="mainImage" src="" alt="Renewable Energy Sources">
+            <div class="button-info hidden" id="buttonInfo"></div>
+            <div class="progress-indicator" id="progressIndicator"></div>
+            <div class="scroll-indicator" id="scrollIndicator">
+                Scroll to explore renewable energy sources ↓
+            </div>
+        </div>
+        <div class="nav-controls">
+            <button id="prevBtn">← Previous</button>
+            <button id="nextBtn">Next →</button>
+            <button id="resetBtn">Reset View</button>
+        </div>
+    </div>
+
+    <script>
+        // Define the renewable energy buttons with their approximate text label positions and zoom levels
+        const buttons = [
+            {
+                name: 'SOLAR',
+                x: 0.44,          // Normalized X position (0-1) for the label text
+                y: 0.16,          // Normalized Y position (0-1) for the label text
+                zoomLevel: 2.5,   // How much to zoom in
+                description: 'Harness the power of the sun for clean, renewable energy'
+            },
+            {
+                name: 'NUCLEAR',
+                x: 0.38,
+                y: 0.43,
+                zoomLevel: 2.5,
+                description: 'Carbon-free energy through nuclear fission technology'
+            },
+            {
+                name: 'BIOMASS',
+                x: 0.57,
+                y: 0.35,
+                zoomLevel: 2.5,
+                description: 'Energy from organic materials and agricultural waste'
+            },
+            {
+                name: 'TIDAL',
+                x: 0.50,
+                        
+                y: 0.57,
+                zoomLevel: 2.5,
+                description: 'Harness the ocean tides for sustainable electricity'
+            },
+            {
+                name: 'GEOTHERMAL',
+                x: 0.51,
+                y: 0.82,
+                zoomLevel: 2.5,
+                description: 'Tap into Earth\'s internal heat for renewable power'
+            }
+        ];
+
+        let currentIndex = 0;
+        let isAnimating = false;
+        const imageWrapper = document.getElementById('imageWrapper');
+        const mainImage = document.getElementById('mainImage');
+        const buttonInfo = document.getElementById('buttonInfo');
+        const progressIndicator = document.getElementById('progressIndicator');
+        const scrollIndicator = document.getElementById('scrollIndicator');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const resetBtn = document.getElementById('resetBtn');
+
+        // Set the image source (replace with your actual image URL)
+        // For ArcGIS StoryMaps, you can upload the image and use its hosted URL
+        const imageSrc = 'https://calpoly.maps.arcgis.com/sharing/rest/content/items/493b944fd7df41d68114cfd7215224c9/data';
+        const fallbackSrc = 'https://via.placeholder.com/1600x900?text=Renewable+Energy+Map';
+        mainImage.src = imageSrc;
+        mainImage.onerror = () => {
+            mainImage.src = fallbackSrc;
+        };
+        // REPLACE ABOVE with your actual image URL from ArcGIS or hosted location
+
+        function updateView(index) {
+            if (isAnimating || index < 0 || index >= buttons.length) return;
+            
+            isAnimating = true;
+            currentIndex = index;
+            
+            const button = buttons[index];
+            
+            // Calculate transform values
+            const wrapper = document.getElementById('imageWrapper');
+            const wrapperWidth = wrapper.clientWidth;
+            const wrapperHeight = wrapper.clientHeight;
+            
+            // Calculate center position for the button
+            const targetX = (button.x * 100);
+            const targetY = (button.y * 100);
+            
+            // Apply transform
+            mainImage.style.transform = `scale(${button.zoomLevel}) translate(${50 - targetX}%, ${50 - targetY}%)`;
+            
+            // Update button info
+            buttonInfo.textContent = `${button.name}: ${button.description}`;
+            buttonInfo.classList.remove('hidden');
+            
+            // Update progress
+            progressIndicator.textContent = `${index + 1} / ${buttons.length}`;
+            scrollIndicator.classList.add('hidden');
+            
+            setTimeout(() => {
+                isAnimating = false;
+            }, 800);
+        }
+
+        function resetView() {
+            isAnimating = true;
+            mainImage.style.transform = 'scale(1) translate(0, 0)';
+            buttonInfo.classList.add('hidden');
+            progressIndicator.textContent = '';
+            scrollIndicator.classList.remove('hidden');
+            currentIndex = -1;
+            
+            setTimeout(() => {
+                isAnimating = false;
+            }, 800);
+        }
+
+        // Scroll event listener
+        let scrollTimeout;
+        let scrollDelta = 0;
+
+        document.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            
+            scrollDelta += e.deltaY;
+            
+            clearTimeout(scrollTimeout);
+            scrollTimeout = setTimeout(() => {
+                if (scrollDelta > 0) {
+                    // Scrolling down - next button
+                    if (currentIndex === -1) {
+                        updateView(0);
+                    } else if (currentIndex < buttons.length - 1) {
+                        updateView(currentIndex + 1);
+                    }
+                } else if (scrollDelta < 0) {
+                    // Scrolling up - previous button
+                    if (currentIndex > 0) {
+                        updateView(currentIndex - 1);
+                    } else if (currentIndex === 0) {
+                        resetView();
+                    }
+                }
+                scrollDelta = 0;
+            }, 100);
+        }, { passive: false });
+
+        // Button controls
+        prevBtn.addEventListener('click', () => {
+            if (currentIndex > 0) {
+                updateView(currentIndex - 1);
+            } else if (currentIndex !== -1) {
+                resetView();
+            }
+        });
+
+        nextBtn.addEventListener('click', () => {
+            if (currentIndex === -1) {
+                updateView(0);
+            } else if (currentIndex < buttons.length - 1) {
+                updateView(currentIndex + 1);
+            }
+        });
+
+        resetBtn.addEventListener('click', () => {
+            resetView();
+        });
+
+        // Keyboard navigation
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown') {
+                nextBtn.click();
+            } else if (e.key === 'ArrowUp') {
+                prevBtn.click();
+            } else if (e.key === 'Escape') {
+                resetBtn.click();
+            }
+        });
+
+        // Touch/swipe support for mobile
+        let touchStartY = 0;
+        document.addEventListener('touchstart', (e) => {
+            touchStartY = e.touches[0].clientY;
+        });
+
+        document.addEventListener('touchend', (e) => {
+            const touchEndY = e.changedTouches[0].clientY;
+            const diff = touchStartY - touchEndY;
+            
+            if (diff > 50) {
+                nextBtn.click(); // Swipe up = next
+            } else if (diff < -50) {
+                prevBtn.click(); // Swipe down = previous
+            }
+        });
+
+        // Initialize
+        resetView();
+    </script>
+</body>
+</html>
+"try { $r = Invoke-WebRequest -Uri 'https://calpoly.maps.arcgis.com/sharing/rest/content/items/f1b9398993994eb993f49e31d63ed0f4/data' -Method Head -UseBasicParsing -TimeoutSec 15; Write-Output $r.StatusCode; } catch { Write-Output 'ERROR'; Write-Output $_.Exception.Message }"
